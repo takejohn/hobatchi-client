@@ -24,6 +24,19 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true,
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRDM0U1Q0YyRDk3MzYzQzYKUldUR1kzUFo4bHcrVEVyYmc4VGRZK1hYNGhWdU4zNWtCWUthb2xoM25oc1JRWUVTWEozbHNoK0gK",
+      "endpoints": [
+        "https://github.com/takejohn/hobatchi-client/releases/latest/download/latest.json"
+      ]
+    }
   }
 }
