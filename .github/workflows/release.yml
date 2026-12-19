@@ -10,8 +10,36 @@ permissions:
   contents: write
 
 jobs:
+  prepare-release:
+    name: Prepare Release Notes
+    runs-on: ubuntu-latest
+
+    outputs:
+      release_body: ${{ steps.extract.outputs.body }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Extract release notes
+        id: extract
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+
+          {
+            echo "body<<.EOF"
+            node scripts/extract-release-notes.mjs "$VERSION"
+            echo ".EOF"
+          } >> "$GITHUB_OUTPUT"
+
   release:
     name: Build (${{ matrix.name }})
+    needs: prepare-release
 
     strategy:
       fail-fast: false
@@ -37,7 +65,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm + Node.js
         uses: pnpm/setup@v3
@@ -88,7 +116,8 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "Hobatchi Client ${{ github.ref_name }}"
           releaseBody: |
-            See the assets below to download this version.
+            ## Release Notes
+            ${{ needs.prepare-release.outputs.release_body }}
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
@@ -101,7 +130,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}
 
