@@ -33,7 +33,7 @@ jobs:
 
           {
             echo "body<<.EOF"
-            node scripts/extract-release-notes.mjs "$VERSION"
+            node scripts/extract-release-notes.js "$VERSION"
             echo ".EOF"
           } >> "$GITHUB_OUTPUT"
 
