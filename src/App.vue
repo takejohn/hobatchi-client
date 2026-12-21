@@ -1,160 +1,175 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { invoke } from "@tauri-apps/api/core";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { Channel } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { commands, DownloadEvent, UpdateSummary } from './bindings.js';
 
-const greetMsg = ref("");
-const name = ref("");
+const info = ref<UpdateSummary | null>(null);
+const downloading = ref(false);
+const downloaded = ref(0);
+const total = ref<number | null>(null);
+const error = ref<string | null>(null);
 
-async function greet() {
-  // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-  greetMsg.value = await invoke("greet", { name: name.value });
+const progress = computed(() => {
+  if (!total.value || total.value <= 0) return 0;
+
+  return Math.min(
+    100,
+    Math.floor((downloaded.value / total.value) * 100)
+  );
+});
+
+const onEvent = new Channel<DownloadEvent>();
+
+onMounted(async () => {
+  try {
+    info.value = await commands.getUpdateInfo();
+
+    onEvent.onmessage = (response) => {
+      switch (response.type) {
+        case 'progress': {
+          if (response.chunkLength == null) {
+            throw new TypeError('chunkLength must be a number');
+          }
+          downloaded.value += response.chunkLength;
+          total.value = response.contentLength ?? null;
+          break;
+        }
+        case 'finished': {
+          break;
+        }
+      }
+    };
+  } catch (e) {
+    error.value = String(e);
+  }
+});
+
+onBeforeUnmount(() => {
+  onEvent.onmessage = () => {};
+});
+
+async function installUpdate() {
+  downloading.value = true;
+  error.value = null;
+
+  try {
+    await commands.installUpdate(onEvent);
+  } catch (e) {
+    error.value = String(e);
+    downloading.value = false;
+  }
+}
+
+async function later() {
+  await getCurrentWebviewWindow().close();
 }
 </script>
 
 <template>
-  <main class="container">
-    <h1>Welcome to Tauri + Vue</h1>
+  <main class="updater">
+    <template v-if="info">
+      <h2>新しいバージョンがあります！</h2>
 
-    <div class="row">
-      <a href="https://vite.dev" target="_blank">
-        <img src="/vite.svg" class="logo vite" alt="Vite logo" />
-      </a>
-      <a href="https://tauri.app" target="_blank">
-        <img src="/tauri.svg" class="logo tauri" alt="Tauri logo" />
-      </a>
-      <a href="https://vuejs.org/" target="_blank">
-        <img src="./assets/vue.svg" class="logo vue" alt="Vue logo" />
-      </a>
-    </div>
-    <p>Click on the Tauri, Vite, and Vue logos to learn more.</p>
+      <div class="version">
+        <strong>{{ info.version }}</strong>
+      </div>
 
-    <form class="row" @submit.prevent="greet">
-      <input id="greet-input" v-model="name" placeholder="Enter a name..." />
-      <button type="submit">Greet</button>
-    </form>
-    <p>{{ greetMsg }}</p>
+      <p>
+        現在のバージョン：{{ info.currentVersion }}
+      </p>
+
+      <section v-if="info.body">
+        <h3>更新内容</h3>
+        <p class="notes">{{ info.body }}</p>
+      </section>
+
+      <section v-if="downloading">
+        <p>アップデートをダウンロードしています...</p>
+
+        <progress :value="progress" max="100" />
+
+        <p>{{ progress }}%</p>
+      </section>
+
+      <p v-if="error" class="error">
+        {{ error }}
+      </p>
+
+      <div class="buttons">
+        <button
+          :disabled="downloading"
+          @click="installUpdate"
+        >
+          {{ downloading ? "アップデート中..." : "アップデートする" }}
+        </button>
+
+        <button
+          v-if="!downloading"
+          class="secondary"
+          @click="later"
+        >
+          あとで
+        </button>
+      </div>
+    </template>
+
+    <p v-else-if="error" class="error">
+      {{ error }}
+    </p>
+
+    <p v-else>
+      更新情報を読み込んでいます...
+    </p>
   </main>
 </template>
 
 <style scoped>
-.logo.vite:hover {
-  filter: drop-shadow(0 0 2em #747bff);
+.updater {
+  padding: 28px;
+  font-family: sans-serif;
+  color: #333;
 }
 
-.logo.vue:hover {
-  filter: drop-shadow(0 0 2em #249b73);
+.version {
+  font-size: 32px;
+  font-weight: bold;
 }
 
-</style>
-<style>
-:root {
-  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-
-  color: #0f0f0f;
-  background-color: #f6f6f6;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
+.notes {
+  white-space: pre-wrap;
+  line-height: 1.6;
 }
 
-.container {
-  margin: 0;
-  padding-top: 10vh;
+.buttons {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: center;
+  gap: 12px;
+  margin-top: 24px;
 }
 
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: 0.75s;
-}
-
-.logo.tauri:hover {
-  filter: drop-shadow(0 0 2em #24c8db);
-}
-
-.row {
-  display: flex;
-  justify-content: center;
-}
-
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-
-a:hover {
-  color: #535bf2;
-}
-
-h1 {
-  text-align: center;
-}
-
-input,
 button {
+  padding: 12px 20px;
+  border: none;
   border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  color: #0f0f0f;
-  background-color: #ffffff;
-  transition: border-color 0.25s;
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.2);
-}
-
-button {
+  background: #2563eb;
+  color: white;
   cursor: pointer;
 }
 
-button:hover {
-  border-color: #396cd8;
-}
-button:active {
-  border-color: #396cd8;
-  background-color: #e8e8e8;
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-input,
-button {
-  outline: none;
+.secondary {
+  background: #777;
 }
 
-#greet-input {
-  margin-right: 5px;
+progress {
+  width: 100%;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f6f6f6;
-    background-color: #2f2f2f;
-  }
-
-  a:hover {
-    color: #24c8db;
-  }
-
-  input,
-  button {
-    color: #ffffff;
-    background-color: #0f0f0f98;
-  }
-  button:active {
-    background-color: #0f0f0f69;
-  }
+.error {
+  color: #dc2626;
 }
-
 </style>
