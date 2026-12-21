@@ -1,6 +1,6 @@
 [package]
 name = "hobatchi-client"
-version = "0.1.5"
+version = "0.2.0"
 description = "A Third-Party Client for Speaki RPG"
 authors = ["takejohn <takejohn@takejohn.jp>"]
 edition = "2024"
